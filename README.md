@@ -1,8 +1,13 @@
-# AI Backend Playground — Production-Grade RAG Service
+# AI Backend Playground — Production-Grade RAG & Agentic Service
 
-A Spring Boot service demonstrating **production-grade Retrieval-Augmented Generation (RAG)** and modern LLM integration patterns on the JVM — built with **Spring Boot 4.1** and **Spring AI 2.0**, running entirely on **local models** via Ollama.
+A Spring Boot service demonstrating **production-grade RAG** and **agentic AI** patterns on the JVM — built with **Spring Boot 4.1** and **Spring AI 2.0**, running entirely on **local models** via Ollama.
 
-The service answers questions strictly from a private knowledge base, cites its sources, and refuses to answer when the knowledge base has no relevant information.
+It ships two complete features:
+
+1. **Grounded RAG service** — answers strictly from a private knowledge base, cites its sources, and refuses to answer when the knowledge base has nothing relevant.
+2. **Support agent** — a hybrid workflow/agent that routes each request to the right handler (knowledge base, tools, or plain chat), keeps conversation memory, and reports its own routing decision and token cost.
+
+It also acts as an **MCP server** (exposing the knowledge base to any MCP-compatible agent) and an **MCP client** (consuming third-party tool servers).
 
 ---
 
@@ -80,6 +85,13 @@ curl "http://localhost:8081/vectors/seed"
 
 ## API
 
+### Support agent (hybrid workflow + agent)
+| Endpoint | Description |
+|---|---|
+| `GET /support-agent/chat?message=&conversationId=` | Classifies the request, routes it, and returns the answer **plus** the chosen route, its reason, the sources used and the token cost |
+| `GET /workflow/support?message=` | Minimal routing workflow (teaching example) |
+| `GET /agent/wear?userId=` | Multi-step ReAct agent (profile → region → weather → advice) |
+
 ### RAG
 | Endpoint | Description |
 |---|---|
@@ -138,7 +150,35 @@ They cover different failure modes: the hard guard blocks out-of-domain question
 
 Metadata filters use the typed `FilterExpressionBuilder` rather than string concatenation, eliminating filter-injection by construction — the same reasoning as parameterised SQL.
 
-### 5. Tool outputs are curated, not raw
+### 5. Routing is done in code, not by the model
+
+Following [Anthropic's "Building Effective Agents"](https://www.anthropic.com/research/building-effective-agents): *workflows often provide better predictability and consistency for well-defined tasks*.
+
+The support agent is deliberately a **hybrid**:
+
+| Layer | Who decides | Why |
+|---|---|---|
+| Routing | **code** (`switch` over a classified enum) | categories are known upfront → predictable, testable, one LLM call |
+| Inside the `ORDER` branch | **model** (ReAct tool loop) | the number of tool calls cannot be predicted |
+
+A fully autonomous agent would be more flexible but harder to test and more expensive. Every response returns its `route` and `reason`, so the decision path is auditable.
+
+### 6. External integrations are kept out of the startup path
+
+An unreachable MCP server originally prevented the whole application from starting: the eager, blocking client initialization cascaded through `ToolCallbackResolver` → `ChatModel` → every controller.
+
+The fix combines three things:
+- `spring.ai.mcp.client.initialized=false` — clients are constructed but **not** initialized at boot;
+- `spring.ai.mcp.client.toolcallback.enabled=false` — MCP tools are not auto-registered into the global resolver;
+- lazy initialization on first use (double-checked locking) with a retry backoff.
+
+Result: if the external server is down, only its own endpoint degrades — RAG, the agent and the MCP server keep working.
+
+### 7. `ChatClient.Builder` is mutable — always `clone()`
+
+Creating several clients from one injected builder leaks configuration between them: a `QuestionAnswerAdvisor` added for the RAG client silently applied to the small-talk client, which then started answering "there is no such information in the provided context". Each client is now built from `builder.clone()`.
+
+### 8. Tool outputs are curated, not raw
 
 An early version returned a full weather API JSON payload to the model, which overwhelmed the local model and degraded answers. Tool responses are now compact: every token returned by a tool enters the context window and costs money.
 
