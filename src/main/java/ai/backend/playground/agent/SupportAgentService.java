@@ -83,20 +83,38 @@ public class SupportAgentService {
                 .build();
     }
 
-    public AgentReply handle(String message, String conversationId) {
-
-        // ---- ШАГ 1: классификация (детерминированная) ----
-        Classification c = classifier.prompt()
+    /**
+     * ШАГ 1 отдельным публичным методом — чтобы его можно было прогонять
+     * на golden dataset без полного пайплайна (design for testability).
+     */
+    public Classification classify(String message) {
+        return classifier.prompt()
                 .system("""
                         Определи тип обращения:
-                        KNOWLEDGE — вопрос о правилах компании (гарантия, возврат, доставка, оплата, пароль, тарифы).
-                        ORDER — вопрос о конкретном заказе, статусе, времени работы, погоде.
-                        SMALLTALK — приветствие, болтовня, всё остальное.
+                        KNOWLEDGE — вопрос о правилах компании (гарантия, возврат, доставка, оплата,
+                                    пароль, тарифы, ЧАСЫ РАБОТЫ и условия поддержки).
+                        ORDER — вопрос о КОНКРЕТНОМ заказе (есть номер заказа) или о погоде.
+                        SMALLTALK — приветствие, болтовня, вопросы не о компании.
+
+                        Примеры:
+                        "Сколько длится гарантия?" -> KNOWLEDGE
+                        "Сколько длится ваша поддержка?" -> KNOWLEDGE
+                        "Во сколько вы работаете?" -> KNOWLEDGE
+                        "Статус заказа 123?" -> ORDER
+                        "Какая погода в Москве?" -> ORDER
+                        "Привет, как дела?" -> SMALLTALK
+                        "Какая столица Франции?" -> SMALLTALK
                         """)
                 .user(message)
                 .options(ChatOptions.builder().temperature(0.0))
                 .call()
                 .entity(Classification.class);
+    }
+
+    public AgentReply handle(String message, String conversationId) {
+
+        // ---- ШАГ 1: классификация (детерминированная) ----
+        Classification c = classify(message);
 
         log.info(">>> AGENT route={} conversationId={} reason={}", c.route(), conversationId, c.reason());
 

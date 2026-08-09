@@ -1,0 +1,38 @@
+# Поднимает всё приложение одной командой: docker compose up
+# Ollama остаётся на хосте (модели уже скачаны, GPU/RAM хоста используется напрямую).
+services:
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Приложение стартует только когда БД реально готова принимать запросы
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Внутри compose-сети база доступна по имени сервиса, а не по localhost
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/postgres
+      # host.docker.internal — способ достучаться из контейнера до хоста (Ollama)
+      SPRING_AI_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      # MCP-клиент отключаем: npx-сервер живёт на хосте, не в контейнере
+      SPRING_AI_MCP_CLIENT_ENABLED: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pgdata:

@@ -1,0 +1,9 @@
+# Не тащим в build context мусор — сборка быстрее, образ чище
+target/
+.git/
+.gitignore
+.idea/
+*.iml
+HELP.md
+README.md
+*.log

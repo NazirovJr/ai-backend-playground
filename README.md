@@ -68,17 +68,31 @@ ollama pull gemma4
 ollama pull bge-m3
 ```
 
-### Run
+### Run with Docker (recommended)
+
+Everything except Ollama runs in containers — one command:
 
 ```bash
-# 1. Start PostgreSQL with pgvector
-docker run --name pgvector -e POSTGRES_PASSWORD=postgres -p 5432:5432 -d pgvector/pgvector:pg17
+docker compose up --build
 
-# 2. Start the application (schema is created automatically)
-./mvnw spring-boot:run
-
-# 3. Seed the knowledge base
+# then seed the knowledge base
 curl "http://localhost:8081/vectors/seed"
+```
+
+The application image is built with a multi-stage Dockerfile (JDK+Maven for building, JRE only at runtime), uses Spring Boot layered extraction for fast rebuilds, and runs as a non-root user.
+
+### Run locally (without Docker)
+
+```bash
+docker run --name pgvector -e POSTGRES_PASSWORD=postgres -p 5432:5432 -d pgvector/pgvector:pg17
+./mvnw spring-boot:run
+curl "http://localhost:8081/vectors/seed"
+```
+
+### Quality checks
+
+```bash
+./mvnw test          # unit tests + evaluation suite (routing accuracy, RAG relevancy)
 ```
 
 ---
