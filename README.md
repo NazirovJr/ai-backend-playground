@@ -1,4 +1,4 @@
-# AI Backend Playground — Production-Grade RAG & Agentic Service
+# AI Backend Playground — RAG & Agentic Service on Spring AI
 
 A Spring Boot service demonstrating **production-grade RAG** and **agentic AI** patterns on the JVM — built with **Spring Boot 4.1** and **Spring AI 2.0**, running entirely on **local models** via Ollama.
 
@@ -8,6 +8,8 @@ It ships two complete features:
 2. **Support agent** — a hybrid workflow/agent that routes each request to the right handler (knowledge base, tools, or plain chat), keeps conversation memory, and reports its own routing decision and token cost.
 
 It also acts as an **MCP server** (exposing the knowledge base to any MCP-compatible agent) and an **MCP client** (consuming third-party tool servers).
+
+> The bundled knowledge base is one small demo document: this project is about the patterns, not the corpus. Retrieval quality is measured on a labelled test collection (Recall@K, MRR, refusal on unanswerable queries) in the companion Python project [ai-service-py](https://github.com/NazirovJr/ai-service-py).
 
 ---
 
@@ -200,8 +202,9 @@ An early version returned a full weather API JSON payload to the model, which ov
 
 ## Roadmap
 
-- [ ] Reranking (cross-encoder) for higher retrieval precision
+- [x] Reranking (cross-encoder) — implemented as a service in [ai-service-py](https://github.com/NazirovJr/ai-service-py)
 - [ ] Idempotent ingestion via deterministic document IDs
-- [ ] RAG evaluation harness (groundedness / relevance scoring)
-- [ ] MCP server exposing the knowledge base to external agents
-- [ ] Containerisation and Kubernetes deployment
+- [x] Evaluation — routing golden dataset and RAG relevancy checks run in `./mvnw test`; retrieval metrics (Recall@K, MRR) live in [ai-service-py](https://github.com/NazirovJr/ai-service-py)
+- [x] MCP server exposing the knowledge base to external agents
+- [x] Containerisation (multi-stage Dockerfile + compose)
+- [ ] Kubernetes deployment
